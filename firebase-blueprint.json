@@ -1,0 +1,296 @@
+{
+  "entities": {
+    "ShopConfig": {
+      "title": "ShopConfig",
+      "description": "Configuration générale de la boutique FLASH-SHOP.",
+      "type": "object",
+      "properties": {
+        "nomBoutique": { "type": "string", "maxLength": 100 },
+        "sousTitre": { "type": "string", "maxLength": 150 },
+        "telephone": { "type": "string", "maxLength": 40 },
+        "adresse": { "type": "string", "maxLength": 200 },
+        "nomGerant": { "type": "string", "maxLength": 100 },
+        "roleGerant": { "type": "string", "maxLength": 80 },
+        "devise": { "type": "string", "maxLength": 20 },
+        "logoDataUrl": { "type": "string", "maxLength": 400000 },
+        "piedFacture": { "type": "string", "maxLength": 300 },
+        "designFactureA4": {
+          "type": "string",
+          "enum": ["classique_bleu", "moderne_emeraude", "prestige_noir", "minimal_epure"]
+        },
+        "limiteCredit": { "type": "number" },
+        "modeLimiteCredit": { "type": "string", "enum": ["par_client", "globale"] },
+        "theme": { "type": "string", "enum": ["clair", "sombre"] },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["nomBoutique", "sousTitre", "devise"]
+    },
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Profil employé lié à un compte Firebase Auth vérifié.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 180 },
+        "nom": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["admin", "comptable", "caissier"] },
+        "status": { "type": "string", "enum": ["pending", "active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "nom", "role", "status"]
+    },
+    "AuthorizedAdmin": {
+      "title": "AuthorizedAdmin",
+      "description": "Adresse email Google autorisée à superviser la boutique en tant qu'administrateur.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 180,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "label": { "type": "string", "maxLength": 120 },
+        "addedAt": { "type": "string", "format": "date-time" },
+        "addedByUid": { "type": "string", "maxLength": 128 },
+        "addedByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["email", "addedAt"]
+    },
+    "Categorie": {
+      "title": "Categorie",
+      "description": "Catégorie de produits électroniques.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nom": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nom", "description"]
+    },
+    "Produit": {
+      "title": "Produit",
+      "description": "Article du catalogue avec configuration optionnelle IMEI/série et garantie.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reference": { "type": "string", "maxLength": 80 },
+        "codeBarre": { "type": "string", "maxLength": 80 },
+        "codeQr": { "type": "string", "maxLength": 120 },
+        "nom": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 800 },
+        "categorieId": { "type": "string", "maxLength": 128 },
+        "prixAchat": { "type": "number" },
+        "prixVente": { "type": "number" },
+        "stock": { "type": "number" },
+        "seuil": { "type": "number" },
+        "suiviSerie": { "type": "boolean" },
+        "garantieMois": { "type": "number" },
+        "dateAjout": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reference", "nom", "categorieId", "prixAchat", "prixVente", "stock", "seuil", "dateAjout"]
+    },
+    "SerieProduit": {
+      "title": "SerieProduit",
+      "description": "Numéro de série / IMEI unique suivi en stock puis lié à une vente et garantie.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serialNumber": { "type": "string", "maxLength": 80 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["in_stock", "sold", "returned"] },
+        "saleId": { "type": "string", "maxLength": 128 },
+        "numeroFacture": { "type": "string", "maxLength": 80 },
+        "soldAt": { "type": "string", "format": "date-time" },
+        "warrantyMonths": { "type": "number" },
+        "warrantyUntil": { "type": "string", "format": "date-time" },
+        "registeredBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "serialNumber", "productId", "status"]
+    },
+    "Vente": {
+      "title": "Vente",
+      "description": "Facture de vente comptant ou crédit, avec lignes IMEI/garantie et session de caisse.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "numeroFacture": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "format": "date-time" },
+        "clientNom": { "type": "string", "maxLength": 140 },
+        "clientTelephone": { "type": "string", "maxLength": 40 },
+        "modePaiement": { "type": "string", "enum": ["Especes", "Orange Money", "Moov Money", "Carte"] },
+        "lignes": { "type": "array" },
+        "sousTotalBrut": { "type": "number" },
+        "remise": { "type": "number" },
+        "total": { "type": "number" },
+        "vendeur": { "type": "string", "maxLength": 120 },
+        "vendeurUid": { "type": "string", "maxLength": 128 },
+        "shiftId": { "type": "string", "maxLength": 128 },
+        "estCredit": { "type": "boolean" },
+        "montantPaye": { "type": "number" },
+        "dateEcheanceCredit": { "type": "string", "maxLength": 40 },
+        "paiementsCredit": { "type": "array" },
+        "statut": { "type": "string", "enum": ["validee", "annulee"] },
+        "dateAnnulation": { "type": "string", "format": "date-time" },
+        "motifAnnulation": { "type": "string", "maxLength": 300 },
+        "annuleePar": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "numeroFacture", "date", "clientNom", "modePaiement", "lignes", "total"]
+    },
+    "SessionCaisse": {
+      "title": "SessionCaisse",
+      "description": "Session de caisse (ouverture / clôture à l'aveugle / rapport Z immuable).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cashierUid": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "deviceLabel": { "type": "string", "maxLength": 80 },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "openingFloat": { "type": "number" },
+        "salesCount": { "type": "number" },
+        "salesCash": { "type": "number" },
+        "salesOrangeMoney": { "type": "number" },
+        "salesMoovMoney": { "type": "number" },
+        "salesCard": { "type": "number" },
+        "creditSalesTotal": { "type": "number" },
+        "creditRepaymentsCash": { "type": "number" },
+        "expensesCash": { "type": "number" },
+        "cashIns": { "type": "number" },
+        "expectedCash": { "type": "number" },
+        "countedCash": { "type": "number" },
+        "countedOrangeMoney": { "type": "number" },
+        "countedMoovMoney": { "type": "number" },
+        "countedCard": { "type": "number" },
+        "variance": { "type": "number" },
+        "closingNote": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "cashierUid", "cashierName", "openedAt", "status", "openingFloat"]
+    },
+    "EntreeAudit": {
+      "title": "EntreeAudit",
+      "description": "Entrée immuable du journal d'audit (aucune modification ou suppression autorisée).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "comptable", "caissier"] },
+        "actionType": { "type": "string", "maxLength": 60 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "beforeSummary": { "type": "string", "maxLength": 800 },
+        "afterSummary": { "type": "string", "maxLength": 800 }
+      },
+      "required": ["id", "timestamp", "actorUid", "actorName", "actorRole", "actionType", "entityType", "entityId", "summary"]
+    },
+    "MouvementStock": {
+      "title": "MouvementStock",
+      "description": "Entrée ou sortie de stock.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "produitId": { "type": "string", "maxLength": 128 },
+        "nomProduit": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["entree", "sortie"] },
+        "quantite": { "type": "number" },
+        "motif": { "type": "string", "maxLength": 240 },
+        "date": { "type": "string", "format": "date-time" },
+        "utilisateurUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "produitId", "nomProduit", "type", "quantite", "motif", "date"]
+    },
+    "Depense": {
+      "title": "Depense",
+      "description": "Dépense courante de la boutique.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "libelle": { "type": "string", "maxLength": 160 },
+        "categorie": { "type": "string", "enum": ["Loyer", "Electricite", "Transport", "Salaires", "Autre"] },
+        "montant": { "type": "number" },
+        "date": { "type": "string", "format": "date-time" },
+        "utilisateur": { "type": "string", "maxLength": 120 },
+        "utilisateurUid": { "type": "string", "maxLength": 128 },
+        "shiftId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "libelle", "categorie", "montant", "date"]
+    },
+    "ApportCaisse": {
+      "title": "ApportCaisse",
+      "description": "Fond de caisse initial ou apport manuel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "libelle": { "type": "string", "maxLength": 160 },
+        "montant": { "type": "number" },
+        "date": { "type": "string", "format": "date-time" },
+        "utilisateur": { "type": "string", "maxLength": 120 },
+        "utilisateurUid": { "type": "string", "maxLength": 128 },
+        "shiftId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "libelle", "montant", "date"]
+    }
+  },
+  "firestore": {
+    "/shop_config/{configId}": {
+      "schema": { "$ref": "#/entities/ShopConfig" },
+      "description": "Paramètres généraux de la boutique (document unique 'main')."
+    },
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "Comptes employés, rôles et statut d'activation."
+    },
+    "/authorized_admins/{emailId}": {
+      "schema": { "$ref": "#/entities/AuthorizedAdmin" },
+      "description": "Liste blanche des adresses email autorisées en tant qu'administrateurs."
+    },
+    "/categories/{catId}": {
+      "schema": { "$ref": "#/entities/Categorie" },
+      "description": "Catégories de produits."
+    },
+    "/products/{prodId}": {
+      "schema": { "$ref": "#/entities/Produit" },
+      "description": "Catalogue produits partagé en temps réel."
+    },
+    "/serials/{serialId}": {
+      "schema": { "$ref": "#/entities/SerieProduit" },
+      "description": "Registre unique des numéros de série / IMEI et garanties."
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Vente" },
+      "description": "Ventes validées ou annulées avec lignes IMEI et garanties."
+    },
+    "/cash_shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/SessionCaisse" },
+      "description": "Sessions de caisse ouvertes et rapports Z clôturés immuables."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/EntreeAudit" },
+      "description": "Journal d'audit strictement en ajout seul."
+    },
+    "/stock_movements/{movId}": {
+      "schema": { "$ref": "#/entities/MouvementStock" },
+      "description": "Historique des entrées et sorties de stock."
+    },
+    "/expenses/{expId}": {
+      "schema": { "$ref": "#/entities/Depense" },
+      "description": "Dépenses de fonctionnement."
+    },
+    "/cash_ins/{cinId}": {
+      "schema": { "$ref": "#/entities/ApportCaisse" },
+      "description": "Apports et fonds de caisse."
+    }
+  }
+}

@@ -1,0 +1,549 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Primitive helpers ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'diabymamadou3344@gmail.com';
+    }
+
+    function staffPath(uid) {
+      return /databases/$(database)/documents/staff/$(uid);
+    }
+
+    function hasStaffDoc() {
+      return isSignedIn() && exists(staffPath(request.auth.uid));
+    }
+
+    function staffData() {
+      return get(staffPath(request.auth.uid)).data;
+    }
+
+    function isValidEmailKey(id) {
+      return id is string && id.size() >= 3 && id.size() <= 180 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isAuthorizedAdminEmail() {
+      return isVerified()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/authorized_admins/$(request.auth.token.email.lower()));
+    }
+
+    function isNotRevokedStaff() {
+      return !hasStaffDoc() || staffData().status != 'revoked';
+    }
+
+    function isActiveStaff() {
+      return isBootstrapAdmin()
+        || (isVerified() && hasStaffDoc() && staffData().status == 'active')
+        || (isAuthorizedAdminEmail() && isNotRevokedStaff());
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (isVerified() && hasStaffDoc() && staffData().status == 'active' && staffData().role == 'admin')
+        || (isAuthorizedAdminEmail() && isNotRevokedStaff());
+    }
+
+    function isAccountant() {
+      return isVerified() && hasStaffDoc() && staffData().status == 'active' && staffData().role == 'comptable';
+    }
+
+    function isAdminOrAccountant() {
+      return isAdmin() || isAccountant();
+    }
+
+    function isCashier() {
+      return isVerified() && hasStaffDoc() && staffData().status == 'active' && staffData().role == 'caissier';
+    }
+
+    function isNonNegNumber(v) {
+      return (v is int || v is float) && v >= 0;
+    }
+
+    function isOptString(d, k, maxLen) {
+      return !(k in d) || d[k] == null || (d[k] is string && d[k].size() <= maxLen);
+    }
+
+    function isOptNum(d, k) {
+      return !(k in d) || d[k] == null || isNonNegNumber(d[k]);
+    }
+
+    function isOptSignedNum(d, k) {
+      return !(k in d) || d[k] == null || (d[k] is int || d[k] is float);
+    }
+
+    function isOptBool(d, k) {
+      return !(k in d) || d[k] == null || d[k] is bool;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidShopConfig(d) {
+      return d.keys().hasAll(['nomBoutique', 'sousTitre', 'devise'])
+        && d.keys().hasOnly([
+          'nomBoutique', 'sousTitre', 'telephone', 'adresse',
+          'nomGerant', 'roleGerant', 'devise', 'logoDataUrl',
+          'piedFacture', 'designFactureA4', 'limiteCredit',
+          'modeLimiteCredit', 'maxRemiseCaissierPct', 'theme', 'updatedAt', 'updatedBy'
+        ])
+        && d.nomBoutique is string && d.nomBoutique.size() >= 1 && d.nomBoutique.size() <= 100
+        && d.sousTitre is string && d.sousTitre.size() <= 150
+        && d.devise is string && d.devise.size() >= 1 && d.devise.size() <= 20
+        && isOptString(d, 'telephone', 40)
+        && isOptString(d, 'adresse', 200)
+        && isOptString(d, 'nomGerant', 100)
+        && isOptString(d, 'roleGerant', 80)
+        && isOptString(d, 'logoDataUrl', 400000)
+        && isOptString(d, 'piedFacture', 300)
+        && (!('designFactureA4' in d) || d.designFactureA4 in ['classique_bleu', 'moderne_emeraude', 'prestige_noir', 'minimal_epure'])
+        && isOptNum(d, 'limiteCredit')
+        && (!('modeLimiteCredit' in d) || d.modeLimiteCredit in ['par_client', 'globale'])
+        && (!('maxRemiseCaissierPct' in d) || d.maxRemiseCaissierPct == null || ((d.maxRemiseCaissierPct is int || d.maxRemiseCaissierPct is float) && d.maxRemiseCaissierPct >= 0 && d.maxRemiseCaissierPct <= 100))
+        && (!('theme' in d) || d.theme in ['clair', 'sombre'])
+        && isOptString(d, 'updatedAt', 60)
+        && isOptString(d, 'updatedBy', 128);
+    }
+
+    function isValidStaff(d, uid) {
+      return d.keys().hasAll(['uid', 'email', 'nom', 'role', 'status'])
+        && d.keys().hasOnly(['uid', 'email', 'nom', 'photoURL', 'role', 'status', 'createdAt', 'updatedAt'])
+        && d.uid is string && d.uid == uid && isValidId(d.uid)
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 180
+        && d.nom is string && d.nom.size() >= 1 && d.nom.size() <= 120
+        && isOptString(d, 'photoURL', 500)
+        && d.role in ['admin', 'comptable', 'caissier']
+        && d.status in ['pending', 'active', 'revoked']
+        && isOptString(d, 'createdAt', 60)
+        && isOptString(d, 'updatedAt', 60);
+    }
+
+    function isValidAuthorizedAdmin(d, emailId) {
+      return d.keys().hasAll(['email', 'addedAt'])
+        && d.keys().hasOnly(['email', 'label', 'addedAt', 'addedByUid', 'addedByName'])
+        && isValidEmailKey(emailId)
+        && d.email is string && d.email == emailId
+        && isOptString(d, 'label', 120)
+        && d.addedAt is string && d.addedAt.size() <= 60
+        && isOptString(d, 'addedByUid', 128)
+        && isOptString(d, 'addedByName', 120);
+    }
+
+    function isValidCategory(d) {
+      return d.keys().hasAll(['id', 'nom', 'description'])
+        && d.keys().hasOnly(['id', 'nom', 'description', 'updatedAt'])
+        && isValidId(d.id)
+        && d.nom is string && d.nom.size() >= 1 && d.nom.size() <= 100
+        && d.description is string && d.description.size() <= 400
+        && isOptString(d, 'updatedAt', 60);
+    }
+
+    function isValidProduct(d) {
+      return d.keys().hasAll(['id', 'reference', 'nom', 'categorieId', 'prixAchat', 'prixVente', 'stock', 'seuil', 'dateAjout'])
+        && d.keys().hasOnly([
+          'id', 'reference', 'codeBarre', 'codeQr', 'nom', 'description',
+          'categorieId', 'prixAchat', 'prixVente', 'stock', 'seuil',
+          'suiviSerie', 'garantieMois', 'dateAjout', 'updatedAt'
+        ])
+        && isValidId(d.id)
+        && d.reference is string && d.reference.size() <= 80
+        && isOptString(d, 'codeBarre', 80)
+        && isOptString(d, 'codeQr', 120)
+        && d.nom is string && d.nom.size() >= 1 && d.nom.size() <= 160
+        && isOptString(d, 'description', 800)
+        && d.categorieId is string && d.categorieId.size() <= 128
+        && isNonNegNumber(d.prixAchat)
+        && isNonNegNumber(d.prixVente)
+        && isNonNegNumber(d.stock)
+        && isNonNegNumber(d.seuil)
+        && isOptBool(d, 'suiviSerie')
+        && (!('garantieMois' in d) || d.garantieMois == null || ((d.garantieMois is int || d.garantieMois is float) && d.garantieMois >= 0 && d.garantieMois <= 120))
+        && d.dateAjout is string && d.dateAjout.size() <= 60
+        && isOptString(d, 'updatedAt', 60);
+    }
+
+    function isValidSerial(d) {
+      return d.keys().hasAll(['id', 'serialNumber', 'productId', 'status'])
+        && d.keys().hasOnly([
+          'id', 'serialNumber', 'productId', 'productName', 'status',
+          'saleId', 'numeroFacture', 'soldAt', 'warrantyMonths',
+          'warrantyUntil', 'registeredBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(d.id)
+        && d.serialNumber is string && d.serialNumber.size() >= 2 && d.serialNumber.size() <= 80
+        && d.productId is string && isValidId(d.productId)
+        && isOptString(d, 'productName', 160)
+        && d.status in ['in_stock', 'sold', 'returned']
+        && isOptString(d, 'saleId', 128)
+        && isOptString(d, 'numeroFacture', 80)
+        && isOptString(d, 'soldAt', 60)
+        && (!('warrantyMonths' in d) || d.warrantyMonths == null || ((d.warrantyMonths is int || d.warrantyMonths is float) && d.warrantyMonths >= 0 && d.warrantyMonths <= 120))
+        && isOptString(d, 'warrantyUntil', 60)
+        && isOptString(d, 'registeredBy', 128)
+        && isOptString(d, 'createdAt', 60)
+        && isOptString(d, 'updatedAt', 60);
+    }
+
+    function isValidSale(d) {
+      return d.keys().hasAll(['id', 'numeroFacture', 'date', 'clientNom', 'modePaiement', 'lignes', 'total'])
+        && d.keys().hasOnly([
+          'id', 'numeroFacture', 'date', 'clientNom', 'clientTelephone',
+          'modePaiement', 'lignes', 'sousTotalBrut', 'remise', 'total',
+          'vendeur', 'vendeurUid', 'shiftId', 'estCredit', 'montantPaye',
+          'dateEcheanceCredit', 'paiementsCredit', 'statut',
+          'dateAnnulation', 'motifAnnulation', 'annuleePar'
+        ])
+        && isValidId(d.id)
+        && d.numeroFacture is string && d.numeroFacture.size() >= 1 && d.numeroFacture.size() <= 80
+        && d.date is string && d.date.size() <= 60
+        && d.clientNom is string && d.clientNom.size() >= 1 && d.clientNom.size() <= 140
+        && isOptString(d, 'clientTelephone', 40)
+        && d.modePaiement in ['Especes', 'Orange Money', 'Moov Money', 'Carte']
+        && d.lignes is list && d.lignes.size() >= 1 && d.lignes.size() <= 200
+        && d.lignes[0] is map
+        && isOptNum(d, 'sousTotalBrut')
+        && isOptNum(d, 'remise')
+        && isNonNegNumber(d.total)
+        && isOptString(d, 'vendeur', 120)
+        && isOptString(d, 'vendeurUid', 128)
+        && isOptString(d, 'shiftId', 128)
+        && isOptBool(d, 'estCredit')
+        && isOptNum(d, 'montantPaye')
+        && isOptString(d, 'dateEcheanceCredit', 40)
+        && (!('paiementsCredit' in d) || (d.paiementsCredit is list && d.paiementsCredit.size() <= 100))
+        && (!('statut' in d) || d.statut in ['validee', 'annulee'])
+        && isOptString(d, 'dateAnnulation', 60)
+        && isOptString(d, 'motifAnnulation', 300)
+        && isOptString(d, 'annuleePar', 120);
+    }
+
+    function isValidCashShift(d) {
+      return d.keys().hasAll(['id', 'cashierUid', 'cashierName', 'openedAt', 'status', 'openingFloat'])
+        && d.keys().hasOnly([
+          'id', 'cashierUid', 'cashierName', 'deviceLabel',
+          'openedAt', 'closedAt', 'status', 'openingFloat',
+          'salesCount', 'salesCash', 'salesOrangeMoney', 'salesMoovMoney',
+          'salesCard', 'creditSalesTotal', 'creditRepaymentsCash',
+          'expensesCash', 'cashIns', 'expectedCash', 'countedCash',
+          'countedOrangeMoney', 'countedMoovMoney', 'countedCard',
+          'variance', 'closingNote'
+        ])
+        && isValidId(d.id)
+        && d.cashierUid is string && isValidId(d.cashierUid)
+        && d.cashierName is string && d.cashierName.size() >= 1 && d.cashierName.size() <= 120
+        && isOptString(d, 'deviceLabel', 80)
+        && d.openedAt is string && d.openedAt.size() <= 60
+        && isOptString(d, 'closedAt', 60)
+        && d.status in ['open', 'closed']
+        && isNonNegNumber(d.openingFloat)
+        && isOptNum(d, 'salesCount')
+        && isOptNum(d, 'salesCash')
+        && isOptNum(d, 'salesOrangeMoney')
+        && isOptNum(d, 'salesMoovMoney')
+        && isOptNum(d, 'salesCard')
+        && isOptNum(d, 'creditSalesTotal')
+        && isOptNum(d, 'creditRepaymentsCash')
+        && isOptNum(d, 'expensesCash')
+        && isOptNum(d, 'cashIns')
+        && isOptSignedNum(d, 'expectedCash')
+        && isOptNum(d, 'countedCash')
+        && isOptNum(d, 'countedOrangeMoney')
+        && isOptNum(d, 'countedMoovMoney')
+        && isOptNum(d, 'countedCard')
+        && isOptSignedNum(d, 'variance')
+        && isOptString(d, 'closingNote', 400);
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['id', 'timestamp', 'actorUid', 'actorName', 'actorRole', 'actionType', 'entityType', 'entityId', 'summary'])
+        && d.keys().hasOnly([
+          'id', 'timestamp', 'actorUid', 'actorName', 'actorRole',
+          'actionType', 'entityType', 'entityId', 'summary',
+          'beforeSummary', 'afterSummary'
+        ])
+        && isValidId(d.id)
+        && d.timestamp is string && d.timestamp.size() <= 60
+        && d.actorUid is string && d.actorUid == request.auth.uid
+        && d.actorName is string && d.actorName.size() >= 1 && d.actorName.size() <= 120
+        && d.actorRole in ['admin', 'comptable', 'caissier']
+        && d.actionType is string && d.actionType.size() >= 2 && d.actionType.size() <= 60
+        && d.entityType is string && d.entityType.size() >= 2 && d.entityType.size() <= 60
+        && d.entityId is string && d.entityId.size() >= 1 && d.entityId.size() <= 128
+        && d.summary is string && d.summary.size() >= 1 && d.summary.size() <= 400
+        && isOptString(d, 'beforeSummary', 800)
+        && isOptString(d, 'afterSummary', 800);
+    }
+
+    function isValidStockMovement(d) {
+      return d.keys().hasAll(['id', 'produitId', 'nomProduit', 'type', 'quantite', 'motif', 'date'])
+        && d.keys().hasOnly(['id', 'produitId', 'nomProduit', 'type', 'quantite', 'motif', 'date', 'utilisateurUid'])
+        && isValidId(d.id)
+        && d.produitId is string && isValidId(d.produitId)
+        && d.nomProduit is string && d.nomProduit.size() >= 1 && d.nomProduit.size() <= 160
+        && d.type in ['entree', 'sortie']
+        && isNonNegNumber(d.quantite)
+        && d.motif is string && d.motif.size() <= 240
+        && d.date is string && d.date.size() <= 60
+        && isOptString(d, 'utilisateurUid', 128);
+    }
+
+    function isValidExpense(d) {
+      return d.keys().hasAll(['id', 'libelle', 'categorie', 'montant', 'date'])
+        && d.keys().hasOnly(['id', 'libelle', 'categorie', 'montant', 'date', 'utilisateur', 'utilisateurUid', 'shiftId'])
+        && isValidId(d.id)
+        && d.libelle is string && d.libelle.size() >= 1 && d.libelle.size() <= 160
+        && d.categorie in ['Loyer', 'Electricite', 'Transport', 'Salaires', 'Autre']
+        && isNonNegNumber(d.montant)
+        && d.date is string && d.date.size() <= 60
+        && isOptString(d, 'utilisateur', 120)
+        && isOptString(d, 'utilisateurUid', 128)
+        && isOptString(d, 'shiftId', 128);
+    }
+
+    function isValidCashIn(d) {
+      return d.keys().hasAll(['id', 'libelle', 'montant', 'date'])
+        && d.keys().hasOnly(['id', 'libelle', 'montant', 'date', 'utilisateur', 'utilisateurUid', 'shiftId'])
+        && isValidId(d.id)
+        && d.libelle is string && d.libelle.size() >= 1 && d.libelle.size() <= 160
+        && isNonNegNumber(d.montant)
+        && d.date is string && d.date.size() <= 60
+        && isOptString(d, 'utilisateur', 120)
+        && isOptString(d, 'utilisateurUid', 128)
+        && isOptString(d, 'shiftId', 128);
+    }
+
+    // ---- Collection Rules ----
+
+    // Connection test doc
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Shop configuration (single doc 'main')
+    match /shop_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(configId) && isValidShopConfig(incoming()) && isAdmin();
+      allow update: if isValidId(configId) && isValidShopConfig(incoming()) && isAdmin();
+      allow delete: if false;
+    }
+
+    // Staff profiles & RBAC (zero passwords stored)
+    match /staff/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdminOrAccountant());
+      allow list: if isAdminOrAccountant() || (isVerified() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(uid)
+        && isValidStaff(incoming(), uid)
+        && isVerified()
+        && request.auth.uid == uid
+        && incoming().email == request.auth.token.email
+        && (
+          ((isBootstrapAdmin() || isAuthorizedAdminEmail()) && incoming().role == 'admin' && incoming().status == 'active')
+          || (incoming().role == 'caissier' && incoming().status == 'pending')
+        );
+      allow update: if isValidId(uid)
+        && isValidStaff(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && (
+          (isAdmin() && !(uid == request.auth.uid && incoming().status == 'revoked'))
+          || (request.auth.uid == uid
+            && isAuthorizedAdminEmail()
+            && existing().status != 'revoked'
+            && incoming().role == 'admin'
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updatedAt']))
+          || (request.auth.uid == uid
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nom', 'photoURL', 'updatedAt']))
+        );
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    // Pre-authorized administrator emails (each user can only check their own email doc)
+    match /authorized_admins/{emailId} {
+      allow get: if isValidEmailKey(emailId) && (
+        isAdmin()
+        || (isVerified() && request.auth.token.email is string && emailId == request.auth.token.email.lower())
+      );
+      allow list: if isAdmin();
+      allow create: if isValidAuthorizedAdmin(incoming(), emailId) && isAdmin();
+      allow update: if isValidAuthorizedAdmin(incoming(), emailId) && isAdmin() && incoming().email == existing().email;
+      allow delete: if isValidEmailKey(emailId)
+        && isAdmin()
+        && emailId != 'diabymamadou3344@gmail.com'
+        && (!('email' in request.auth.token) || emailId != request.auth.token.email.lower());
+    }
+
+    // Categories
+    match /categories/{catId} {
+      allow get: if isValidId(catId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(catId) && isValidCategory(incoming()) && isAdmin();
+      allow update: if isValidId(catId) && isValidCategory(incoming()) && isAdmin() && incoming().id == existing().id;
+      allow delete: if isValidId(catId) && isAdmin();
+    }
+
+    // Products (cashiers can only decrement stock during checkout via update)
+    match /products/{prodId} {
+      allow get: if isValidId(prodId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(prodId) && isValidProduct(incoming()) && (isAdmin() || isCashier());
+      allow update: if isValidId(prodId) && isValidProduct(incoming()) && incoming().id == existing().id && (
+        isAdmin()
+        || (isCashier()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])
+          && incoming().stock <= existing().stock)
+      );
+      allow delete: if isValidId(prodId) && isAdmin();
+    }
+
+    // Unique Serial / IMEI registry
+    match /serials/{serialId} {
+      allow get: if isValidId(serialId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(serialId) && isValidSerial(incoming()) && isActiveStaff() && (
+        isAdmin()
+        || (incoming().status == 'sold' && (isCashier() || isAccountant()))
+      );
+      allow update: if isValidId(serialId) && isValidSerial(incoming()) && incoming().id == existing().id
+        && incoming().serialNumber == existing().serialNumber
+        && incoming().productId == existing().productId
+        && (
+          isAdmin()
+          || ((isCashier() || isAccountant())
+            && existing().status != 'sold'
+            && incoming().status == 'sold'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'saleId', 'numeroFacture', 'soldAt', 'warrantyMonths', 'warrantyUntil', 'updatedAt']))
+        );
+      allow delete: if isValidId(serialId) && isAdmin() && existing().status != 'sold';
+    }
+
+    // Sales (validated/cancelled - preserve audit trail instead of wiping history)
+    match /sales/{saleId} {
+      allow get: if isValidId(saleId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(saleId) && isValidSale(incoming()) && isActiveStaff()
+        && (!('statut' in incoming()) || incoming().statut == 'validee')
+        && (!('vendeurUid' in incoming()) || incoming().vendeurUid == request.auth.uid);
+      allow update: if isValidId(saleId) && isValidSale(incoming()) && incoming().id == existing().id
+        && incoming().numeroFacture == existing().numeroFacture
+        && (
+          // Record credit repayment (admin, comptable, or cashier)
+          ((!('statut' in existing()) || existing().statut != 'annulee')
+            && isActiveStaff()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['montantPaye', 'paiementsCredit', 'dateEcheanceCredit']))
+          // Admin cancel sale (never edit lines/totals silently)
+          || (isAdmin()
+            && (!('statut' in existing()) || existing().statut != 'annulee')
+            && incoming().statut == 'annulee'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['statut', 'dateAnnulation', 'motifAnnulation', 'annuleePar']))
+        );
+      allow delete: if isValidId(saleId) && isAdmin();
+    }
+
+    // Cash Shifts / Z-Reports (closed shifts are strictly IMMUTABLE for everyone)
+    match /cash_shifts/{shiftId} {
+      allow get: if isValidId(shiftId) && isActiveStaff() && (isAdminOrAccountant() || existing().cashierUid == request.auth.uid);
+      allow list: if isAdminOrAccountant() || (isActiveStaff() && resource.data.cashierUid == request.auth.uid);
+      allow create: if isValidId(shiftId)
+        && isValidCashShift(incoming())
+        && isActiveStaff()
+        && incoming().cashierUid == request.auth.uid
+        && incoming().status == 'open';
+      allow update: if isValidId(shiftId)
+        && isValidCashShift(incoming())
+        && existing().status == 'open'
+        && incoming().id == existing().id
+        && incoming().cashierUid == existing().cashierUid
+        && incoming().openedAt == existing().openedAt
+        && incoming().openingFloat == existing().openingFloat
+        && (isAdmin() || existing().cashierUid == request.auth.uid)
+        && (
+          // Updating running totals while open
+          (incoming().status == 'open'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'salesCount', 'salesCash', 'salesOrangeMoney', 'salesMoovMoney',
+              'salesCard', 'creditSalesTotal', 'creditRepaymentsCash',
+              'expensesCash', 'cashIns', 'deviceLabel'
+            ]))
+          // Closing shift permanently into immutable Z-Report
+          || (incoming().status == 'closed'
+            && incoming().closedAt is string
+            && (incoming().countedCash is int || incoming().countedCash is float)
+            && (incoming().expectedCash is int || incoming().expectedCash is float)
+            && (incoming().variance is int || incoming().variance is float)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'closedAt', 'salesCount', 'salesCash', 'salesOrangeMoney',
+              'salesMoovMoney', 'salesCard', 'creditSalesTotal', 'creditRepaymentsCash',
+              'expensesCash', 'cashIns', 'expectedCash', 'countedCash',
+              'countedOrangeMoney', 'countedMoovMoney', 'countedCard',
+              'variance', 'closingNote'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    // Immutable Append-Only Audit Log (NO update, NO delete for anyone)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdminOrAccountant();
+      allow list: if isAdminOrAccountant();
+      allow create: if isValidId(logId) && isValidAuditLog(incoming()) && isActiveStaff();
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Stock Movements
+    match /stock_movements/{movId} {
+      allow get: if isValidId(movId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(movId) && isValidStockMovement(incoming()) && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(movId) && isAdmin();
+    }
+
+    // Expenses
+    match /expenses/{expId} {
+      allow get: if isValidId(expId) && isActiveStaff();
+      allow list: if isAdminOrAccountant() || (isActiveStaff() && ('utilisateurUid' in resource.data) && resource.data.utilisateurUid == request.auth.uid);
+      allow create: if isValidId(expId) && isValidExpense(incoming()) && isActiveStaff()
+        && (isAdminOrAccountant() || (isCashier() && incoming().categorie != 'Salaires' && incoming().categorie != 'Loyer'));
+      allow update: if isValidId(expId) && isValidExpense(incoming()) && isAdminOrAccountant() && incoming().id == existing().id;
+      allow delete: if isValidId(expId) && isAdmin();
+    }
+
+    // Cash-Ins
+    match /cash_ins/{cinId} {
+      allow get: if isValidId(cinId) && isActiveStaff();
+      allow list: if isAdminOrAccountant() || (isActiveStaff() && ('utilisateurUid' in resource.data) && resource.data.utilisateurUid == request.auth.uid);
+      allow create: if isValidId(cinId) && isValidCashIn(incoming()) && isActiveStaff();
+      allow update: if isValidId(cinId) && isValidCashIn(incoming()) && isAdminOrAccountant() && incoming().id == existing().id;
+      allow delete: if isValidId(cinId) && isAdmin();
+    }
+  }
+}
